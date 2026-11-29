@@ -1,0 +1,71 @@
+name: Chileautos Check
+
+on:
+  schedule:
+    - cron: "0 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-url:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Playwright & Chromium
+        run: |
+          pip install playwright
+          python -m playwright install chromium
+
+      - name: Run probar_urls.py
+        run: |
+          python3 probar_urls.py --archivo urls_chileautos.txt --csv resultado.csv || true
+          cat resultado.csv
+
+      - name: Notify Telegram if OK
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if grep -q ";OK;" resultado.csv; then
+            python3 - <<'EOF'
+          import csv, json, os, urllib.request
+
+          token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+          chat_id = os.environ.get("TELEGRAM_CHAT_ID", "")
+          if not token or not chat_id:
+              raise SystemExit(0)
+
+          with open("resultado.csv", encoding="utf-8-sig") as f:
+              rows = list(csv.DictReader(f, delimiter=";"))
+
+          ok_rows = [r for r in rows if r.get("veredicto") == "OK"]
+          lines = ["🚗 *Chileautos habilitado en GitHub Actions*"]
+          for r in ok_rows:
+              lines.append(f"• {r.get('titulo', '')} ({r.get('estado', '')}) — {r.get('url', '')}")
+
+          payload = json.dumps({
+              "chat_id": chat_id,
+              "text": "\n".join(lines),
+              "parse_mode": "Markdown"
+          }).encode("utf-8")
+
+          req = urllib.request.Request(
+              f"https://api.telegram.org/bot{token}/sendMessage",
+              data=payload,
+              headers={"Content-Type": "application/json"}
+          )
+          with urllib.request.urlopen(req, timeout=10) as resp:
+              resp.read()
+          EOF
+          else
+            echo "Sigue bloqueada o sin cambios; no se envía mensaje a Telegram."
+          fi
