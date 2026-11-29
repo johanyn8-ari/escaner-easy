@@ -20,7 +20,7 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install Playwright and Chromium
+      - name: Install Playwright
         run: |
           pip install playwright
           python -m playwright install chromium
@@ -30,8 +30,8 @@ jobs:
           python3 probar_urls.py --archivo urls_chileautos.txt --csv resultado.csv || true
           cat resultado.csv
 
-      - name: Notify Telegram if OK
+      - name: Notify Telegram
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python3 -c "import csv, json, os, urllib.request; token = os.environ.get('TELEGRAM_BOT_TOKEN', ''); chat_id = os.environ.get('TELEGRAM_CHAT_ID', ''); rows = list(csv.DictReader(open('resultado.csv', encoding='utf-8-sig'), delimiter=';')); ok_rows = [r for r in rows if r.get('veredicto') == 'OK']; lines = ['Chileautos habilitado en GitHub Actions'] + [f\"{r.get('titulo', '')} ({r.get('estado', '')}) - {r.get('url', '')}\" for r in ok_rows]; ok_rows and token and chat_id and urllib.request.urlopen(urllib.request.Request(f'https://api.telegram.org/bot{token}/sendMessage', data=json.dumps({'chat_id': chat_id, 'text': '\n'.join(lines)}).encode('utf-8'), headers={'Content-Type': 'application/json'}), timeout=10).read()"
+        run: python3 notificar_chileautos.py
